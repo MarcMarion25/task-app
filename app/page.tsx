@@ -205,7 +205,83 @@ const generateRecurringTasks = async () => {
    MAIN PAGE
    ========================================================================= */
 
+type View = 'productivity' | 'journal'
+
+const VIEWS: { id: View; label: string }[] = [
+  { id: 'productivity', label: 'Productivity' },
+  { id: 'journal', label: 'Five Minute Journal' },
+]
+
+const VIEW_KEY = 'task_app_view'
+
 export default function Home() {
+  // Productivity is the default; the last-used view (or #journal /
+  // #productivity in the URL) is restored after the page loads.
+  const [view, setView] = useState<View>('productivity')
+
+  useEffect(() => {
+    const fromHash = window.location.hash.replace('#', '')
+    if (fromHash === 'journal' || fromHash === 'productivity') {
+      setView(fromHash)
+      return
+    }
+    try {
+      const saved = localStorage.getItem(VIEW_KEY)
+      if (saved === 'journal' || saved === 'productivity') setView(saved)
+    } catch {
+      /* storage unavailable */
+    }
+  }, [])
+
+  const switchView = (v: View) => {
+    setView(v)
+    try {
+      localStorage.setItem(VIEW_KEY, v)
+    } catch {
+      /* storage unavailable */
+    }
+    history.replaceState(null, '', '#' + v)
+  }
+
+  return (
+    <div style={styles.page}>
+      <div style={styles.container}>
+        <h1 style={styles.title}>Task App</h1>
+
+        {/* VIEW TABS */}
+        <div style={tabBar}>
+          {VIEWS.map((v) => (
+            <button
+              key={v.id}
+              onClick={() => switchView(v.id)}
+              style={view === v.id ? tabActive : tabIdle}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+
+        {view === 'productivity' ? <ProductivityView /> : <JournalView />}
+      </div>
+    </div>
+  )
+}
+
+/** Affirmation + Quote: shown at the top of both views */
+function DailyTextRow() {
+  return (
+    <>
+      <div style={span(1)}>
+        <AffirmationCard />
+      </div>
+      <div style={span(2)}>
+        <QuoteCard />
+      </div>
+    </>
+  )
+}
+
+function ProductivityView() {
   // bumps whenever a task is completed so the Completed card refreshes
   const [taskVersion, setTaskVersion] = useState(0)
   const bumpTasks = () => setTaskVersion((v) => v + 1)
@@ -213,51 +289,51 @@ export default function Home() {
   const [importVersion, setImportVersion] = useState(0)
 
   return (
-    <div style={styles.page}>
-      <div style={styles.container}>
-        <h1 style={styles.title}>Task App</h1>
+    <div style={styles.cards}>
+      <DailyTextRow />
+      <div style={span(3)}>
+        <TasksCard onChanged={bumpTasks} refreshKey={importVersion} />
+      </div>
+      <div style={span(3)}>
+        <ImportTasksCard onImported={() => setImportVersion((v) => v + 1)} />
+      </div>
+      <div style={span(3)}>
+        <NotesCard />
+      </div>
+      <div style={span(3)}>
+        <CompletedTasksCard refreshKey={taskVersion} />
+      </div>
+      <div style={span(3)}>
+        <ProjectsCard />
+      </div>
+      <div style={span(3)}>
+        <NotesSearchCard />
+      </div>
+      <div style={span(3)}>
+        <RecapExportCard />
+      </div>
+    </div>
+  )
+}
 
-        <div style={styles.cards}>
-          <div style={span(1)}>
-            <AffirmationCard />
-          </div>
-          <div style={span(2)}>
-            <QuoteCard />
-          </div>
-          <div style={span(3)}>
-            <TasksCard onChanged={bumpTasks} refreshKey={importVersion} />
-          </div>
-          <div style={span(3)}>
-            <ImportTasksCard onImported={() => setImportVersion((v) => v + 1)} />
-          </div>
-          <div style={span(3)}>
-            <NotesCard />
-          </div>
-          <div style={span(3)}>
-            <IntentionsCard />
-          </div>
-          <div style={span(3)}>
-            <DayRatingCard />
-          </div>
-          <div style={span(3)}>
-            <CompletedTasksCard refreshKey={taskVersion} />
-          </div>
-          <div style={span(3)}>
-            <ProjectsCard />
-          </div>
-          <div style={span(3)}>
-            <IdeasCard />
-          </div>
-          <div style={span(3)}>
-            <HabitsCard />
-          </div>
-          <div style={span(3)}>
-            <NotesSearchCard />
-          </div>
-          <div style={span(3)}>
-            <RecapExportCard />
-          </div>
-        </div>
+function JournalView() {
+  return (
+    <div style={styles.cards}>
+      <DailyTextRow />
+      <div style={span(3)}>
+        <IntentionsCard />
+      </div>
+      <div style={span(3)}>
+        <NotesCard journal />
+      </div>
+      <div style={span(3)}>
+        <DayRatingCard />
+      </div>
+      <div style={span(3)}>
+        <IdeasCard />
+      </div>
+      <div style={span(3)}>
+        <HabitsCard />
       </div>
     </div>
   )
@@ -1076,24 +1152,38 @@ function CompletedTasksCard({ refreshKey }: { refreshKey: number }) {
    NOTES
    ========================================================================= */
 
-function NotesCard() {
+/** journal tag for a 'YYYY-MM-DD' date, e.g. '2026-11-25' -> '26.11.25 journal' */
+const journalTag = (date: string) => `${date.slice(2, 4)}.${date.slice(5, 7)}.${date.slice(8, 10)} journal`
+
+/**
+ * Notes card. On the Journal view (journal = true) the tag defaults to
+ * 'yy.mm.dd journal' for the chosen date, and only journal notes are listed.
+ */
+function NotesCard({ journal = false }: { journal?: boolean }) {
   const [noteDate, setNoteDate] = useState(getTodayStr())
   const [note, setNote] = useState('')
-  const [tag, setTag] = useState('')
+  const defaultTag = journal ? journalTag(noteDate) : ''
+  const [tag, setTag] = useState(defaultTag)
   const [notes, setNotes] = useState<any[]>([])
 
   const fetchNotes = async (date: string) => {
-    const { data } = await supabase
+    let query = supabase
       .from('dailynotes')
       .select('*')
       .eq('date', date)
       .order('created_at', { ascending: false })
 
+    if (journal) query = query.ilike('tag', '%journal%')
+
+    const { data } = await query
     setNotes(data || [])
   }
 
   useEffect(() => {
     fetchNotes(noteDate)
+    // reset the journal tag to match the chosen date
+    if (journal) setTag(journalTag(noteDate))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noteDate])
 
   const saveNote = async () => {
@@ -1109,13 +1199,13 @@ function NotesCard() {
     }
 
     setNote('')
-    setTag('')
+    setTag(defaultTag)
     fetchNotes(noteDate)
   }
 
   return (
     <div style={card}>
-      <div style={headerStyle('#9333ea')}>Notes</div>
+      <div style={headerStyle('#9333ea')}>{journal ? 'Journal Notes' : 'Notes'}</div>
 
       <div style={{ padding: 12 }}>
         <div style={{ marginBottom: 10 }}>
@@ -1126,7 +1216,7 @@ function NotesCard() {
             onChange={(e) => setNoteDate(e.target.value)}
           />
           <input
-            style={smallInput}
+            style={journal ? { ...smallInput, width: 160 } : smallInput}
             placeholder="tag"
             value={tag}
             onChange={(e) => setTag(e.target.value)}
@@ -1137,7 +1227,7 @@ function NotesCard() {
           style={textarea(50)}
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          placeholder="Write your notes..."
+          placeholder={journal ? 'Write your journal entry...' : 'Write your notes...'}
         />
 
         {notes.map((n) => (
@@ -2267,6 +2357,35 @@ const styles: Record<string, CSSProperties> = {
     gridTemplateColumns: 'repeat(3, 1fr)',
     gap: 20,
   },
+}
+
+const tabBar: CSSProperties = {
+  display: 'flex',
+  justifyContent: 'center',
+  gap: 8,
+  marginBottom: 20,
+}
+
+const tabBase: CSSProperties = {
+  padding: '10px 18px',
+  borderRadius: 999,
+  fontSize: 15,
+  fontWeight: 600,
+  cursor: 'pointer',
+}
+
+const tabActive: CSSProperties = {
+  ...tabBase,
+  background: '#111827',
+  color: 'white',
+  border: '1px solid #111827',
+}
+
+const tabIdle: CSSProperties = {
+  ...tabBase,
+  background: 'white',
+  color: '#374151',
+  border: '1px solid #d1d5db',
 }
 
 /** grid cell spanning n of the 3 columns */
