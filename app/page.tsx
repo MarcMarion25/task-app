@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { supabase } from '@/app/lib/supabase'
 
 /* =========================================================================
@@ -340,6 +340,74 @@ function JournalView() {
 }
 
 /* =========================================================================
+   COLLAPSIBLE CARD
+   Every card uses this: colored header with a collapse/expand button.
+   Open/closed state is remembered per card in this browser.
+   ========================================================================= */
+
+const COLLAPSE_PREFIX = 'card_collapsed_'
+
+function Card({
+  title,
+  color,
+  storageKey,
+  children,
+}: {
+  title: ReactNode
+  color: string
+  storageKey: string
+  children: ReactNode
+}) {
+  const [collapsed, setCollapsed] = useState(false)
+
+  // restore after load (keeps server and browser renders identical)
+  useEffect(() => {
+    try {
+      setCollapsed(localStorage.getItem(COLLAPSE_PREFIX + storageKey) === '1')
+    } catch {
+      /* storage unavailable */
+    }
+  }, [storageKey])
+
+  const toggle = () => {
+    const next = !collapsed
+    setCollapsed(next)
+    try {
+      localStorage.setItem(COLLAPSE_PREFIX + storageKey, next ? '1' : '0')
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  return (
+    <div style={card}>
+      <div
+        style={{
+          ...headerStyle(color),
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 8,
+          borderBottomLeftRadius: collapsed ? 12 : 0,
+          borderBottomRightRadius: collapsed ? 12 : 0,
+        }}
+      >
+        <span>{title}</span>
+        <button
+          onClick={toggle}
+          aria-expanded={!collapsed}
+          title={collapsed ? 'Open' : 'Collapse'}
+          style={collapseBtn}
+        >
+          {collapsed ? '▸ Open' : '▾ Collapse'}
+        </button>
+      </div>
+      {!collapsed && children}
+    </div>
+  )
+}
+
+/* =========================================================================
    DAILY TEXT (Affirmation + Quote)
    ========================================================================= */
 
@@ -365,10 +433,9 @@ function DailyTextCard({
   }, [items])
 
   return (
-    <div style={card}>
-      <div style={headerStyle(color)}>{title}</div>
+    <Card storageKey={'daily-' + title} color={color} title={title}>
       <div style={dailyTextBody}>{text}</div>
-    </div>
+    </Card>
   )
 }
 
@@ -501,8 +568,7 @@ function TasksCard({
   }
 
   return (
-    <div style={card}>
-      <div style={headerStyle('#16a34a')}>Tasks</div>
+    <Card storageKey="tasks" color={'#16a34a'} title="Tasks">
 
       {/* ADD */}
       <div style={section}>
@@ -650,7 +716,7 @@ function TasksCard({
           </div>
         ))}
       </div>
-    </div>
+    </Card>
   )
 }
 
@@ -928,8 +994,7 @@ function ImportTasksCard({ onImported }: { onImported: () => void }) {
   }
 
   return (
-    <div style={card}>
-      <div style={headerStyle('#15803d')}>Import Tasks</div>
+    <Card storageKey="import-tasks" color={'#15803d'} title="Import Tasks">
 
       <div style={{ padding: 12 }}>
         <div style={{ ...wrapRow, marginBottom: 8 }}>
@@ -1051,7 +1116,7 @@ function ImportTasksCard({ onImported }: { onImported: () => void }) {
           </div>
         )}
       </div>
-    </div>
+    </Card>
   )
 }
 
@@ -1107,8 +1172,7 @@ function CompletedTasksCard({ refreshKey }: { refreshKey: number }) {
   }, [startDate, endDate, refreshKey])
 
   return (
-    <div style={card}>
-      <div style={headerStyle('#0ea5e9')}>Completed Tasks</div>
+    <Card storageKey="completed-tasks" color={'#0ea5e9'} title="Completed Tasks">
 
       <div style={section}>
         <div style={row}>
@@ -1144,7 +1208,7 @@ function CompletedTasksCard({ refreshKey }: { refreshKey: number }) {
           ))}
         </div>
       </div>
-    </div>
+    </Card>
   )
 }
 
@@ -1204,8 +1268,7 @@ function NotesCard({ journal = false }: { journal?: boolean }) {
   }
 
   return (
-    <div style={card}>
-      <div style={headerStyle('#9333ea')}>{journal ? 'Journal Notes' : 'Notes'}</div>
+    <Card storageKey={journal ? 'journal-notes' : 'notes'} color={'#9333ea'} title={journal ? 'Journal Notes' : 'Notes'}>
 
       <div style={{ padding: 12 }}>
         <div style={{ marginBottom: 10 }}>
@@ -1241,7 +1304,7 @@ function NotesCard({ journal = false }: { journal?: boolean }) {
           Save
         </button>
       </div>
-    </div>
+    </Card>
   )
 }
 
@@ -1287,8 +1350,7 @@ function IntentionsCard() {
   }
 
   return (
-    <div style={card}>
-      <div style={headerStyle('#f97316')}>Intention</div>
+    <Card storageKey="intention" color={'#f97316'} title="Intention">
 
       <div style={{ padding: 12 }}>
         <div style={{ marginBottom: 10 }}>
@@ -1323,7 +1385,7 @@ function IntentionsCard() {
           ))}
         </div>
       </div>
-    </div>
+    </Card>
   )
 }
 
@@ -1375,8 +1437,7 @@ function DayRatingCard() {
   }
 
   return (
-    <div style={card}>
-      <div style={headerStyle('#3b82f6')}>Rate the Day</div>
+    <Card storageKey="rate-the-day" color={'#3b82f6'} title="Rate the Day">
 
       <div style={{ padding: 12 }}>
         <div style={{ marginBottom: 10 }}>
@@ -1433,7 +1494,7 @@ function DayRatingCard() {
           ))}
         </div>
       </div>
-    </div>
+    </Card>
   )
 }
 
@@ -1502,8 +1563,7 @@ function ProjectsCard() {
   }
 
   return (
-    <div style={card}>
-      <div style={headerStyle('#0ea5e9')}>Projects</div>
+    <Card storageKey="projects" color={'#0ea5e9'} title="Projects">
 
       <div style={{ padding: 12 }}>
         {/* ADD */}
@@ -1616,7 +1676,7 @@ function ProjectsCard() {
             ))}
         </div>
       </div>
-    </div>
+    </Card>
   )
 }
 
@@ -1665,8 +1725,7 @@ function IdeasCard() {
       : ideas.filter((i) => (i.category || '').toLowerCase() === filter)
 
   return (
-    <div style={card}>
-      <div style={headerStyle('#f59e0b')}>Ideas</div>
+    <Card storageKey="ideas" color={'#f59e0b'} title="Ideas">
 
       <div style={{ padding: 12 }}>
         {/* ADD */}
@@ -1745,7 +1804,7 @@ function IdeasCard() {
           ))}
         </div>
       </div>
-    </div>
+    </Card>
   )
 }
 
@@ -1889,8 +1948,7 @@ function HabitsCard() {
   }
 
   return (
-    <div style={card}>
-      <div style={headerStyle('#22c55e')}>Habits — {displayDate}</div>
+    <Card storageKey="habits" color={'#22c55e'} title={<>Habits — {displayDate}</>}>
 
       <div style={{ padding: 12 }}>
         {/* CELEBRATION */}
@@ -2007,7 +2065,7 @@ function HabitsCard() {
           })}
         </div>
       </div>
-    </div>
+    </Card>
   )
 }
 
@@ -2040,8 +2098,7 @@ function NotesSearchCard() {
   }
 
   return (
-    <div style={card}>
-      <div style={headerStyle('#6366f1')}>Search Notes</div>
+    <Card storageKey="search-notes" color={'#6366f1'} title="Search Notes">
 
       <div style={{ padding: 12 }}>
         <div style={wrapRow}>
@@ -2094,7 +2151,7 @@ function NotesSearchCard() {
           ))}
         </div>
       </div>
-    </div>
+    </Card>
   )
 }
 
@@ -2272,8 +2329,7 @@ function RecapExportCard() {
   }
 
   return (
-    <div style={card}>
-      <div style={headerStyle('#0f766e')}>Export Daily Recap</div>
+    <Card storageKey="export-recap" color={'#0f766e'} title="Export Daily Recap">
 
       <div style={{ padding: 12 }}>
         <div style={{ ...row, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -2323,7 +2379,7 @@ function RecapExportCard() {
           />
         )}
       </div>
-    </div>
+    </Card>
   )
 }
 
@@ -2386,6 +2442,18 @@ const tabIdle: CSSProperties = {
   background: 'white',
   color: '#374151',
   border: '1px solid #d1d5db',
+}
+
+const collapseBtn: CSSProperties = {
+  background: 'rgba(255,255,255,0.2)',
+  color: 'white',
+  border: '1px solid rgba(255,255,255,0.5)',
+  borderRadius: 6,
+  padding: '3px 8px',
+  fontSize: 12,
+  fontWeight: 600,
+  cursor: 'pointer',
+  whiteSpace: 'nowrap',
 }
 
 /** grid cell spanning n of the 3 columns */
