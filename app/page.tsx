@@ -286,7 +286,7 @@ export default function Home() {
           ))}
         </div>
 
-        {view === 'productivity' ? <ProductivityView /> : <JournalView />}
+        {view === 'productivity' ? <ProductivityView /> : <iew />}
       </div>
     </div>
   )
@@ -341,7 +341,7 @@ function ProductivityView() {
   )
 }
 
-function JournalView() {
+function iew() {
   return (
     <div style={styles.cards}>
       <DailyTextRow />
@@ -358,8 +358,14 @@ function JournalView() {
         <IdeasCard />
       </div>
       <div style={span(3)}>
-        <HabitsCard />
+        <HabitsCard />         
       </div>
+      <div style={span(3)}>
+        <WeightCard />
+      </div>
+    </div>
+  )
+}
     </div>
   )
 }
@@ -1859,7 +1865,110 @@ const writeFlag = (key: string) => {
     /* storage unavailable */
   }
 }
+function WeightCard() {
+  const [date, setDate] = useState(getTodayStr())
+  const [weight, setWeight] = useState<string>('')
+  const [recent, setRecent] = useState<any[]>([])
 
+  const fetchWeight = async () => {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return
+
+    const { data } = await supabase
+      .from('daily_logs')
+      .select('weight')
+      .eq('user_id', user.id)
+      .eq('date', date)
+      .maybeSingle()
+
+    setWeight(data?.weight != null ? String(data.weight) : '')
+
+    const { data: recentData } = await supabase
+      .from('daily_logs')
+      .select('date, weight')
+      .eq('user_id', user.id)
+      .not('weight', 'is', null)
+      .order('date', { ascending: false })
+      .limit(7)
+
+    if (recentData) setRecent(recentData)
+  }
+
+  useEffect(() => {
+    fetchWeight()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [date])
+
+  const save = async () => {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return
+
+    const w = weight.trim() ? Number(weight) : null
+    const { error } = await supabase
+      .from('daily_logs')
+      .upsert(
+        { user_id: user.id, date, weight: w },
+        { onConflict: 'user_id,date' }
+      )
+    if (error) alert(error.message)
+    fetchWeight()
+  }
+
+  // trend arrow vs. the previous entry
+  const latest = recent[0]
+  const prev = recent[1]
+  const delta =
+    latest && prev && latest.weight != null && prev.weight != null
+      ? Number(latest.weight) - Number(prev.weight)
+      : null
+
+  return (
+    <Card storageKey="weight" color={'#8b5cf6'} title="Weight">
+      <div style={{ padding: 12 }}>
+        <div style={{ marginBottom: 10 }}>
+          <input
+            style={smallInput}
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+        </div>
+
+        <div style={fieldLabel}>Weight (lbs)</div>
+        <input
+          style={input}
+          type="number"
+          step="0.1"
+          placeholder="e.g. 185.4"
+          value={weight}
+          onChange={(e) => setWeight(e.target.value)}
+        />
+
+        <button style={filterBtn} onClick={save}>
+          Save
+        </button>
+
+        {delta !== null && (
+          <div style={{ marginTop: 10, fontSize: 13, color: '#6b7280' }}>
+            {delta > 0 ? '▲' : delta < 0 ? '▼' : '='} {Math.abs(delta).toFixed(1)} lbs vs. previous
+          </div>
+        )}
+
+        {recent.length > 0 && (
+          <div style={{ marginTop: 20 }}>
+            <h4>Last 7 entries</h4>
+            {recent.map((item) => (
+              <div key={item.date} style={taskRow}>
+                <div style={{ width: 100 }}>{item.date}</div>
+                <div>{Number(item.weight).toFixed(1)} lbs</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </Card>
+  )
+}
 function HabitsCard() {
   const [today, setToday] = useState(getTodayStr())
   const [habits, setHabits] = useState<any[]>([])
