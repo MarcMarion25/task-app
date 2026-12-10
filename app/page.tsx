@@ -286,7 +286,7 @@ export default function Home() {
           ))}
         </div>
 
-        {view === 'productivity' ? <ProductivityView /> : <iew />}
+        {view === 'productivity' ? <ProductivityView /> : <JournalView />}
       </div>
     </div>
   )
