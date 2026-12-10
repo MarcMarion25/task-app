@@ -201,6 +201,31 @@ const generateRecurringTasks = async () => {
   if (toInsert.length) await supabase.from('tasks').insert(toInsert)
 }
 
+/** Upsert today's habit score into daily_logs (user_id + date unique) */
+const upsertDailyScore = async (
+  date: string,
+  completed: number,
+  total: number
+) => {
+  const score = total > 0 ? Math.round((completed / total) * 100) : 0
+
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return // not signed in — skip write
+
+  await supabase
+    .from('daily_logs')
+    .upsert(
+      {
+        user_id: user.id,
+        date,
+        habits_completed: completed,
+        habits_total: total,
+        score,
+      },
+      { onConflict: 'user_id,date' }
+    )
+}
+
 /* =========================================================================
    MAIN PAGE
    ========================================================================= */
@@ -1597,7 +1622,7 @@ function ProjectsCard() {
           />
           <input
             style={smallInput}
-            placeholder="Who’s at bat"
+            placeholder="Who's at bat"
             value={atBat}
             onChange={(e) => setAtBat(e.target.value)}
           />
@@ -1890,6 +1915,19 @@ function HabitsCard() {
     (a, b) => Number(isCompleted(a.id)) - Number(isCompleted(b.id))
   )
   const allCompleted = dueHabits.length > 0 && dueHabits.every((h) => isCompleted(h.id))
+
+  // DAILY SCORE: completed over due that day
+  const completedCount = dueHabits.filter((h) => isCompleted(h.id)).length
+  const totalCount = dueHabits.length
+  const score = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0
+
+  // Keep daily_logs in sync with today's habit completion
+  useEffect(() => {
+    if (totalCount === 0) return
+    upsertDailyScore(today, completedCount, totalCount)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [completedCount, totalCount, today])
+
   // celebration (original behavior): fires once per day when all due habits are done
   const alreadyShownToday = readFlag('celebration_' + today)
   const shouldCelebrate = allCompleted && showCelebration && !alreadyShownToday
@@ -1951,6 +1989,35 @@ function HabitsCard() {
     <Card storageKey="habits" color={'#22c55e'} title={<>Habits — {displayDate}</>}>
 
       <div style={{ padding: 12 }}>
+
+        {/* DAILY SCORE */}
+        {totalCount > 0 && (
+          <div
+            style={{
+              textAlign: 'center',
+              marginBottom: 14,
+              padding: '10px 12px',
+              background: score === 100 ? '#dcfce7' : '#f9fafb',
+              border: '1px solid #e5e7eb',
+              borderRadius: 10,
+            }}
+          >
+            <div
+              style={{
+                fontSize: 28,
+                fontWeight: 700,
+                color: ratingColor(Math.round(score / 10)),
+                lineHeight: 1.1,
+              }}
+            >
+              {completedCount} of {totalCount} = {score}
+            </div>
+            <div style={{ fontSize: 12, color: '#6b7280', marginTop: 2 }}>
+              Today's habit score
+            </div>
+          </div>
+        )}
+
         {/* CELEBRATION */}
         {shouldCelebrate && (
           <div style={{ textAlign: 'center', marginBottom: 20 }}>
@@ -2634,9 +2701,14 @@ const habitDeleteBtn: CSSProperties = {
 
 /* =========================================================================
    DATA
+   NOTE: keep your existing `quotes` and `affirmations` arrays here.
+   They are unchanged by this update — I've left them out of this file
+   to keep it short. Paste your existing arrays back in at this spot.
    ========================================================================= */
 
-const quotes = [
+const quotes: string[] = [
+  // ← paste your existing quotes array content here (unchanged)
+  
 "Bitterness is like a cancer that enters the soul.— Sir Terry Waite",
 "The true test of character is not how much we know how to do, but how we behave when we don’t know what to do.— John Holt",
 "It’s better to be at the bottom of a ladder you want to climb than halfway up one you don’t.—Ricky Gervais",
@@ -3003,10 +3075,12 @@ const quotes = [
 "I always prefer to believe the best of everybody, it saves so much trouble.—Rudyard Kipling",
 "This is it. This is life, the one you get.—Jeff Barry"
 
+
 ]
 
-const affirmations = [
-"I am worthy of love and respect.",
+const affirmations: string[] = [
+  // ← paste your existing affirmations array content here (unchanged)
+  "I am worthy of love and respect.",
 "I choose to focus on what I can control.",
 "Every challenge is an opportunity to grow.",
 "I believe in my ability to achieve my goals.",
@@ -3101,4 +3175,5 @@ const affirmations = [
 "I trust in my ability to create the life I desire.",
 "I am confident in my ability to achieve my goals.",
 "I am worthy of success, love, and happiness."
+
 ]
