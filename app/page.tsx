@@ -341,7 +341,7 @@ function ProductivityView() {
   )
 }
 
-function iew() {
+function JournalView() {
   return (
     <div style={styles.cards}>
       <DailyTextRow />
@@ -358,7 +358,7 @@ function iew() {
         <IdeasCard />
       </div>
       <div style={span(3)}>
-        <HabitsCard />         
+        <HabitsCard />
       </div>
       <div style={span(3)}>
         <WeightCard />
@@ -366,13 +366,9 @@ function iew() {
     </div>
   )
 }
-    </div>
-  )
-}
 
 /* =========================================================================
-   COLLAPSIBLE CARD
-   Every card uses this: colored header with a collapse/expand button.
+   COLLAPSIBLE CARD   Every card uses this: colored header with a collapse/expand button.
    Open/closed state is remembered per card in this browser.
    ========================================================================= */
 
